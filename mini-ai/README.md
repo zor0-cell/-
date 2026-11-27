@@ -26,4 +26,6 @@ python mini_ai.py generate --model model.npz --prompt "Ал"
 Символьная MLP (Bengio et al., 2003): последние N символов → эмбеддинги → скрытый слой tanh → softmax по словарю.
 Обучение: кросс-энтропия, обратное распространение ошибки вручную, Adam, обрезка градиента.
 
+Подробный разбор кода: `kak-ustroeno.html`.
+
 Файлы: `core.js` (модель на JS), `data.js` (примеры данных), `index.html` (интерфейс), `mini_ai.py` (Python), `names.txt`, `proverbs.txt`.

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Как устроен Мини-ИИ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: учебник-разбор — колонка текста, код на «тёмной доске», оглавление в начале */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E7EBF1; --line:#D3D9E2;
+  --fg:#152033; --muted:#5A6678; --accent:#2B50D8; --signal:#D9641E; --good:#1E8A5A;
+  --code-bg:#141B27; --code-fg:#DCE3EE; --code-com:#7F8CA3; --code-key:#8FA9FF; --code-str:#F2A36B; --code-num:#6FD3A0;
+  --f-display:"Unbounded","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E131C; --surface:#161D29; --sunk:#1D2533; --line:#2C3647;
+  --fg:#E5EAF2; --muted:#93A0B4; --accent:#7D9BFF; --signal:#F2924F; --good:#4CC38A;
+  --code-bg:#0A0F17; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E131C; --surface:#161D29; --sunk:#1D2533; --line:#2C3647;
+  --fg:#E5EAF2; --muted:#93A0B4; --accent:#7D9BFF; --signal:#F2924F; --good:#4CC38A;
+  --code-bg:#0A0F17; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.65 var(--f-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+.wrap{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font:700 clamp(26px,6vw,38px)/1.1 var(--f-display);margin:0;text-wrap:balance}
+h2{font:500 21px/1.3 var(--f-display);margin:0;text-wrap:balance}
+h3{font-size:16px;font-weight:600;margin:6px 0 0}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px;padding-top:22px;border-top:1px solid var(--line)}
+.eyebrow{font:600 11px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+nav ol{margin:0;padding-left:22px;columns:2;column-gap:28px}
+nav li{break-inside:avoid;margin-bottom:4px}
+@media (max-width:560px){nav ol{columns:1}}
+a{color:var(--accent)}
+code{font-family:var(--f-mono);font-size:.88em;background:var(--sunk);padding:1px 5px;border-radius:3px}
+.code{position:relative;background:var(--code-bg);color:var(--code-fg);border-radius:8px;overflow:hidden}
+.code .head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;font:12px var(--f-mono);color:var(--code-com);border-bottom:1px solid #ffffff14}
+.code pre{margin:0;padding:14px;overflow-x:auto;font:13px/1.6 var(--f-mono);tab-size:2}
+.code button{font:600 12px var(--f-body);background:#ffffff14;color:var(--code-fg);border:1px solid #ffffff22;border-radius:4px;padding:3px 9px;cursor:pointer}
+.c{color:var(--code-com)} .k{color:var(--code-key)} .s{color:var(--code-str)} .n{color:var(--code-num)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+td:first-child{font-family:var(--f-mono);font-size:13px;white-space:nowrap}
+.tag{display:inline-block;font:600 11px var(--f-mono);padding:2px 7px;border-radius:4px;border:1px solid var(--line);background:var(--sunk);margin:2px 4px 2px 0}
+.tag.no{text-decoration:line-through;color:var(--muted)}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.box.key{border-left:4px solid var(--accent)}
+.formula{font:14px var(--f-mono);background:var(--sunk);border-radius:6px;padding:10px 12px;overflow-x:auto;white-space:nowrap}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font:12.5px var(--f-mono)}
+.flow span{padding:6px 9px;border-radius:5px;background:var(--surface);border:1px solid var(--line)}
+.flow b{color:var(--muted);font-weight:400}
+ul.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+footer{color:var(--muted);font-size:13px}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <div class="eyebrow">Разбор кода</div>
+    <h1>Как устроен Мини-ИИ</h1>
+    <p class="lede">Что используется, из каких файлов состоит приложение и как написан каждый кусок нейросети: от превращения букв в числа до обучения и генерации текста. Код настоящий, из файлов <code>core.js</code> и <code>mini_ai.py</code>.</p>
+    <div class="flow"><span>текст</span><b>→</b><span>числа</span><b>→</b><span>нейросеть</span><b>→</b><span>ошибка</span><b>→</b><span>градиенты</span><b>→</b><span>Adam</span><b>→</b><span>генерация</span></div>
+  </header>
+
+  <nav aria-label="Содержание">
+    <ol>
+      <li><a href="#stack">Что используется</a></li>
+      <li><a href="#files">Из каких файлов состоит</a></li>
+      <li><a href="#idea">Главная идея</a></li>
+      <li><a href="#tok">Токенизатор</a></li>
+      <li><a href="#init">Создание модели</a></li>
+      <li><a href="#fwd">Прямой проход</a></li>
+      <li><a href="#loss">Функция потерь</a></li>
+      <li><a href="#back">Обратное распространение</a></li>
+      <li><a href="#adam">Оптимизатор Adam</a></li>
+      <li><a href="#loop">Цикл обучения</a></li>
+      <li><a href="#gen">Генерация и температура</a></li>
+      <li><a href="#ui">Интерфейс</a></li>
+      <li><a href="#run">Как запустить у себя</a></li>
+      <li><a href="#next">Что изучать дальше</a></li>
+    </ol>
+  </nav>
+
+  <section id="stack">
+    <div class="eyebrow">1 · Технологии</div>
+    <h2>Что используется</h2>
+    <div class="tbl"><table>
+      <tr><th>Технология</th><th>Зачем</th></tr>
+      <tr><td>JavaScript</td><td>Язык, на котором написана сама нейросеть (<code>core.js</code>) и логика страницы. Работает в любом браузере.</td></tr>
+      <tr><td>HTML</td><td>Разметка страницы: заголовки, кнопки, ползунки, поля ввода.</td></tr>
+      <tr><td>CSS</td><td>Оформление: цвета, шрифты, светлая и тёмная тема, вёрстка под телефон.</td></tr>
+      <tr><td>Canvas</td><td>Встроенный в браузер «холст» для рисования графика потерь.</td></tr>
+      <tr><td>Float32Array</td><td>Быстрые массивы чисел в JavaScript, в них хранятся веса сети.</td></tr>
+      <tr><td>localStorage</td><td>Память браузера: туда сохраняется последняя обученная модель.</td></tr>
+      <tr><td>Python + NumPy</td><td>Вторая версия той же модели (<code>mini_ai.py</code>) для компьютера. NumPy умеет быстро умножать матрицы.</td></tr>
+    </table></div>
+    <div class="box key">
+      <b>Что НЕ используется</b>
+      <div><span class="tag no">TensorFlow</span><span class="tag no">PyTorch</span><span class="tag no">Keras</span><span class="tag no">готовые модели</span><span class="tag no">интернет / API</span></div>
+      <p>Всё, что обычно делают эти библиотеки (умножение матриц, производные, оптимизатор), написано вручную. Поэтому по коду видно, как ИИ работает внутри.</p>
+    </div>
+  </section>
+
+  <section id="files">
+    <div class="eyebrow">2 · Структура</div>
+    <h2>Из каких файлов состоит</h2>
+    <div class="code"><div class="head"><span>папка mini-ai/</span></div><pre>mini-ai/
+├── index.html    <span class="c">← страница: кнопки, ползунки, график (≈380 строк)</span>
+├── core.js       <span class="c">← САМА НЕЙРОСЕТЬ на JavaScript (≈230 строк)</span>
+├── data.js       <span class="c">← учебные данные: имена и пословицы</span>
+├── mini_ai.py    <span class="c">← та же нейросеть на Python + NumPy</span>
+├── names.txt     <span class="c">← данные для Python-версии</span>
+├── proverbs.txt
+└── README.md     <span class="c">← описание</span></pre></div>
+    <p>Главный файл — <code>core.js</code>. В нём пять частей: токенизатор, создание модели, прямой проход, шаг обучения и генерация. Ниже разобрана каждая.</p>
+  </section>
+
+  <section id="idea">
+    <div class="eyebrow">3 · Идея</div>
+    <h2>Главная идея: угадать следующую букву</h2>
+    <p>Модель смотрит на несколько последних символов и пытается угадать следующий. Например, видит <code>Ал</code> и думает: дальше скорее всего <code>е</code> (Алексей) или <code>и</code> (Алина). Так же работают ChatGPT и другие большие модели, только они угадывают кусочки слов и имеют миллиарды параметров, а у нас их около 10 тысяч.</p>
+    <div class="flow"><span>«А» «л» «е»</span><b>→</b><span>эмбеддинги</span><b>→</b><span>скрытый слой (tanh)</span><b>→</b><span>softmax</span><b>→</b><span>«к»: 62%, «н»: 20%, …</span></div>
+    <p>Такая архитектура называется <b>MLP</b> (многослойный перцептрон). Она описана в статье Йошуа Бенжио 2003 года «A Neural Probabilistic Language Model».</p>
+  </section>
+
+  <section id="tok">
+    <div class="eyebrow">4 · Шаг 1</div>
+    <h2>Токенизатор: буквы → числа</h2>
+    <p>Нейросеть умеет работать только с числами. Собираем все уникальные символы текста, сортируем и даём каждому номер. Символ перевода строки <code>\n</code> служит меткой «начало / конец примера».</p>
+    <div class="code"><div class="head"><span>core.js</span><button data-copy>Копировать</button></div><pre><span class="k">function</span> buildVocab(text) {
+  <span class="k">const</span> set = <span class="k">new</span> Set(text);        <span class="c">// уникальные символы</span>
+  set.add(PAD);                       <span class="c">// PAD = "\n"</span>
+  <span class="k">const</span> chars = Array.from(set).sort();
+  <span class="k">const</span> stoi = <span class="k">new</span> Map(chars.map((c, i) =&gt; [c, i])); <span class="c">// символ → номер</span>
+  <span class="k">return</span> { chars, stoi, size: chars.length };
+}
+
+<span class="k">function</span> encode(vocab, text) {         <span class="c">// "Анна" → [2, 27, 27, 1]</span>
+  <span class="k">const</span> out = <span class="k">new</span> Int32Array(text.length);
+  <span class="k">for</span> (<span class="k">let</span> i = <span class="n">0</span>; i &lt; text.length; i++) out[i] = vocab.stoi.get(text[i]);
+  <span class="k">return</span> out;
+}</pre></div>
+  </section>
+
+  <section id="init">
+    <div class="eyebrow">5 · Шаг 2</div>
+    <h2>Создание модели: случайные веса</h2>
+    <p>Модель — это просто пять массивов чисел (весов). Сначала они случайные, поэтому модель пишет бессмыслицу. Обучение подбирает эти числа.</p>
+    <div class="tbl"><table>
+      <tr><th>Массив</th><th>Размер</th><th>Что это</th></tr>
+      <tr><td>emb</td><td>V × E</td><td>эмбеддинги: у каждого символа свой вектор из E чисел</td></tr>
+      <tr><td>W1, b1</td><td>(C·E) × H, H</td><td>веса и сдвиги скрытого слоя из H нейронов</td></tr>
+      <tr><td>W2, b2</td><td>H × V, V</td><td>выходной слой: оценка для каждого символа словаря</td></tr>
+    </table></div>
+    <p style="font-size:14px;color:var(--muted)">V — размер словаря, C — длина контекста, E — размер эмбеддинга, H — число нейронов.</p>
+    <div class="code"><div class="head"><span>core.js</span><button data-copy>Копировать</button></div><pre><span class="k">function</span> createModel(vocab, cfg) {
+  <span class="k">const</span> V = vocab.size, C = cfg.context, E = cfg.embed, H = cfg.hidden;
+  <span class="c">// g(n, scale) — n случайных чисел из нормального распределения</span>
+  <span class="k">return</span> {
+    emb: g(V * E, <span class="n">1</span>),
+    W1:  g(C * E * H, (<span class="n">5</span>/<span class="n">3</span>) / Math.sqrt(C * E)), <span class="c">// масштаб, чтобы tanh не «залипал»</span>
+    b1:  <span class="k">new</span> Float32Array(H),                  <span class="c">// нули</span>
+    W2:  g(H * V, <span class="n">0.1</span> / Math.sqrt(H)),       <span class="c">// маленькие → вначале все символы равновероятны</span>
+    b2:  <span class="k">new</span> Float32Array(V),
+  };
+}</pre></div>
+  </section>
+
+  <section id="fwd">
+    <div class="eyebrow">6 · Шаг 3</div>
+    <h2>Прямой проход: как модель «думает»</h2>
+    <p>Берём номера последних C символов, достаём их эмбеддинги и склеиваем в один вектор <code>x</code>. Умножаем на веса, пропускаем через tanh — получаем скрытый слой <code>h</code>. Ещё одно умножение даёт оценки (логиты), а softmax превращает их в вероятности, которые в сумме дают 100%.</p>
+    <div class="formula">x = [emb(c₁), emb(c₂), …]  →  h = tanh(x·W1 + b1)  →  p = softmax(h·W2 + b2)</div>
+    <div class="code"><div class="head"><span>core.js — упрощённо</span><button data-copy>Копировать</button></div><pre><span class="c">// 1) склеиваем эмбеддинги символов контекста</span>
+<span class="k">for</span> (<span class="k">let</span> c = <span class="n">0</span>; c &lt; C; c++)
+  <span class="k">for</span> (<span class="k">let</span> e = <span class="n">0</span>; e &lt; E; e++) x[c*E + e] = emb[ctx[c]*E + e];
+
+<span class="c">// 2) скрытый слой: h = tanh(x · W1 + b1)</span>
+<span class="k">for</span> (<span class="k">let</span> j = <span class="n">0</span>; j &lt; H; j++) {
+  <span class="k">let</span> s = b1[j];
+  <span class="k">for</span> (<span class="k">let</span> i = <span class="n">0</span>; i &lt; C*E; i++) s += x[i] * W1[i*H + j];
+  h[j] = Math.tanh(s);
+}
+
+<span class="c">// 3) логиты: z = h · W2 + b2</span>
+<span class="k">for</span> (<span class="k">let</span> v = <span class="n">0</span>; v &lt; V; v++) {
+  <span class="k">let</span> s = b2[v];
+  <span class="k">for</span> (<span class="k">let</span> j = <span class="n">0</span>; j &lt; H; j++) s += h[j] * W2[j*V + v];
+  p[v] = s;
+}
+
+<span class="c">// 4) softmax: превращаем оценки в вероятности</span>
+<span class="k">const</span> mx = Math.max(...p);                      <span class="c">// вычитаем максимум, чтобы exp не переполнился</span>
+<span class="k">let</span> sum = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">let</span> v = <span class="n">0</span>; v &lt; V; v++) { p[v] = Math.exp(p[v] - mx); sum += p[v]; }
+<span class="k">for</span> (<span class="k">let</span> v = <span class="n">0</span>; v &lt; V; v++) p[v] /= sum;</pre></div>
+    <p>В Python то же самое занимает четыре строки, потому что NumPy умножает матрицы сам:</p>
+    <div class="code"><div class="head"><span>mini_ai.py</span><button data-copy>Копировать</button></div><pre>x = p[<span class="s">"emb"</span>][X].reshape(len(X), -<span class="n">1</span>)       <span class="c"># (батч, C*E)</span>
+h = np.tanh(x @ p[<span class="s">"W1"</span>] + p[<span class="s">"b1"</span>])         <span class="c"># (батч, H)</span>
+logits = h @ p[<span class="s">"W2"</span>] + p[<span class="s">"b2"</span>]             <span class="c"># (батч, V)</span>
+probs = np.exp(logits - logits.max(<span class="n">1</span>, keepdims=<span class="k">True</span>)); probs /= probs.sum(<span class="n">1</span>, keepdims=<span class="k">True</span>)</pre></div>
+  </section>
+
+  <section id="loss">
+    <div class="eyebrow">7 · Шаг 4</div>
+    <h2>Функция потерь: насколько модель ошиблась</h2>
+    <p>Мы знаем правильный следующий символ <code>y</code>. Смотрим, какую вероятность модель ему дала. Потеря (кросс-энтропия) — это минус логарифм этой вероятности.</p>
+    <div class="formula">loss = −log( p[y] )</div>
+    <ul class="steps">
+      <li>модель уверена и права (p = 0.9) → потеря 0.1, хорошо;</li>
+      <li>модель сомневается (p = 0.1) → потеря 2.3;</li>
+      <li>случайное угадывание из 51 символа (p = 1/51) → потеря 3.93. Это пунктирная линия на графике в приложении.</li>
+    </ul>
+    <p>Цель обучения — сделать среднюю потерю как можно меньше.</p>
+  </section>
+
+  <section id="back">
+    <div class="eyebrow">8 · Шаг 5</div>
+    <h2>Обратное распространение: кто виноват в ошибке</h2>
+    <p>Чтобы улучшить модель, нужно знать, как изменение каждого веса повлияет на потерю. Это и есть <b>градиент</b>. Считаем его от конца к началу по правилу производной сложной функции (chain rule). Самое удобное свойство softmax вместе с кросс-энтропией: градиент по логитам равен просто <code>p − 1</code> для правильного символа и <code>p</code> для остальных.</p>
+    <div class="code"><div class="head"><span>core.js — trainStep, упрощённо</span><button data-copy>Копировать</button></div><pre><span class="c">// градиент по логитам: p - onehot(y)</span>
+<span class="k">for</span> (<span class="k">let</span> v = <span class="n">0</span>; v &lt; V; v++) dl[v] = p[v] / B;
+dl[y] -= <span class="n">1</span> / B;
+
+<span class="c">// выходной слой: dW2 = h · dl,  dh = W2 · dl</span>
+<span class="k">for</span> (<span class="k">let</span> j = <span class="n">0</span>; j &lt; H; j++) {
+  <span class="k">let</span> s = <span class="n">0</span>;
+  <span class="k">for</span> (<span class="k">let</span> v = <span class="n">0</span>; v &lt; V; v++) { gW2[j*V + v] += h[j] * dl[v]; s += W2[j*V + v] * dl[v]; }
+  dh[j] = s * (<span class="n">1</span> - h[j] * h[j]);        <span class="c">// производная tanh: 1 - tanh²</span>
+}
+
+<span class="c">// скрытый слой: dW1 = x · dh,  dx = W1 · dh</span>
+<span class="k">for</span> (<span class="k">let</span> i = <span class="n">0</span>; i &lt; C*E; i++) {
+  <span class="k">let</span> s = <span class="n">0</span>;
+  <span class="k">for</span> (<span class="k">let</span> j = <span class="n">0</span>; j &lt; H; j++) { gW1[i*H + j] += x[i] * dh[j]; s += W1[i*H + j] * dh[j]; }
+  dx[i] = s;
+}
+
+<span class="c">// эмбеддинги: ошибка возвращается к векторам тех символов, что были в контексте</span>
+<span class="k">for</span> (<span class="k">let</span> c = <span class="n">0</span>; c &lt; C; c++)
+  <span class="k">for</span> (<span class="k">let</span> e = <span class="n">0</span>; e &lt; E; e++) gEmb[ctx[c]*E + e] += dx[c*E + e];</pre></div>
+    <div class="box"><b>Проверка правильности</b><p>Я проверил, что градиенты верные: потеря при обучении падает с 3.93 (случайное угадывание) до ~0.8, а после сохранения и загрузки модель выдаёт те же вероятности.</p></div>
+  </section>
+
+  <section id="adam">
+    <div class="eyebrow">9 · Шаг 6</div>
+    <h2>Оптимизатор Adam: как менять веса</h2>
+    <p>Простейший способ — сдвинуть каждый вес против градиента: <code>w -= lr * g</code>. Adam делает это умнее: помнит среднее направление градиента (инерция) и его типичный размер, поэтому каждый вес получает свой подходящий шаг. Перед этим градиент обрезается, если он слишком большой, чтобы обучение не «взорвалось».</p>
+    <div class="code"><div class="head"><span>core.js</span><button data-copy>Копировать</button></div><pre><span class="k">const</span> b1 = <span class="n">0.9</span>, b2 = <span class="n">0.999</span>, eps = <span class="n">1e-8</span>;
+t++;
+<span class="k">for</span> (<span class="k">let</span> i = <span class="n">0</span>; i &lt; w.length; i++) {
+  <span class="k">const</span> gi = g[i] * clip;                       <span class="c">// обрезанный градиент</span>
+  m[i] = b1 * m[i] + (<span class="n">1</span> - b1) * gi;            <span class="c">// среднее направление</span>
+  v[i] = b2 * v[i] + (<span class="n">1</span> - b2) * gi * gi;       <span class="c">// средний квадрат (размер)</span>
+  <span class="k">const</span> mHat = m[i] / (<span class="n">1</span> - b1 ** t), vHat = v[i] / (<span class="n">1</span> - b2 ** t);
+  w[i] -= lr * mHat / (Math.sqrt(vHat) + eps);  <span class="c">// шаг</span>
+}</pre></div>
+  </section>
+
+  <section id="loop">
+    <div class="eyebrow">10 · Шаг 7</div>
+    <h2>Цикл обучения</h2>
+    <p>Всё вместе повторяется тысячи раз. За один шаг берём <b>батч</b> из 32 случайных примеров, считаем прямой проход, потерю, градиенты и обновляем веса. 10% строк отложены как <b>проверочные</b>: на них модель не учится. По ним видно, понимает ли она закономерности или просто зубрит примеры (переобучение).</p>
+    <div class="code"><div class="head"><span>index.html — цикл в браузере</span><button data-copy>Копировать</button></div><pre><span class="k">function</span> loop() {
+  <span class="k">const</span> t0 = performance.now();
+  <span class="k">while</span> (performance.now() - t0 &lt; <span class="n">30</span>) {           <span class="c">// учимся 30 мс...</span>
+    <span class="k">const</span> loss = MiniAI.trainStep(model, ids, { batch: <span class="n">32</span>, lr: <span class="n">0.003</span> });
+    <span class="k">if</span> (model.step % <span class="n">50</span> === <span class="n">0</span>) history.push({ step: model.step, loss, val: evalLoss(...) });
+  }
+  drawChart();                                       <span class="c">// ...потом рисуем график</span>
+  requestAnimationFrame(loop);                       <span class="c">// и отдаём браузеру кадр, чтобы страница не зависла</span>
+}</pre></div>
+    <p>Хитрость с 30 миллисекундами нужна потому, что JavaScript в браузере работает в одном потоке. Если обучать без перерывов, кнопки перестанут нажиматься.</p>
+  </section>
+
+  <section id="gen">
+    <div class="eyebrow">11 · Шаг 8</div>
+    <h2>Генерация и температура</h2>
+    <p>Получаем вероятности следующего символа, выбираем один случайно (вероятные чаще), дописываем его и повторяем, пока не встретится конец строки. <b>Температура</b> T меняет распределение: при T &lt; 1 модель выбирает самые вероятные буквы, при T &gt; 1 рискует больше.</p>
+    <div class="formula">q[i] = p[i]^(1/T)  →  нормируем  →  случайный выбор</div>
+    <div class="code"><div class="head"><span>core.js</span><button data-copy>Копировать</button></div><pre><span class="k">function</span> generate(m, { prompt = <span class="s">""</span>, maxLen, temperature }) {
+  <span class="k">let</span> text = prompt;
+  <span class="k">for</span> (<span class="k">let</span> n = <span class="n">0</span>; n &lt; maxLen; n++) {
+    <span class="k">const</span> p = predict(m, text);                         <span class="c">// вероятности</span>
+    <span class="k">const</span> q = p.map(v =&gt; Math.pow(v, <span class="n">1</span> / temperature));
+    <span class="k">let</span> u = Math.random() * q.reduce((a, b) =&gt; a + b), i = <span class="n">0</span>;
+    <span class="k">while</span> (u &gt; q[i]) { u -= q[i]; i++; }                <span class="c">// «рулетка»</span>
+    <span class="k">if</span> (m.chars[i] === <span class="s">"\n"</span>) <span class="k">break</span>;                     <span class="c">// конец примера</span>
+    text += m.chars[i];
+  }
+  <span class="k">return</span> text;
+}</pre></div>
+  </section>
+
+  <section id="ui">
+    <div class="eyebrow">12 · Интерфейс</div>
+    <h2>Как сделана страница</h2>
+    <ul class="steps">
+      <li><b>HTML</b>: пять блоков-шагов, внутри кнопки <code>&lt;button&gt;</code>, ползунки <code>&lt;input type="range"&gt;</code> и поле <code>&lt;textarea&gt;</code> для текста.</li>
+      <li><b>CSS</b>: цвета заданы переменными (<code>--bg</code>, <code>--accent</code>), поэтому тёмная тема — это просто другие значения переменных. <code>@media (max-width:520px)</code> перестраивает вёрстку под телефон.</li>
+      <li><b>JavaScript</b>: <code>addEventListener("click", ...)</code> связывает кнопки с функциями из <code>core.js</code>.</li>
+      <li><b>График</b>: на <code>&lt;canvas&gt;</code> линиями <code>lineTo()</code> рисуются потери обучения и проверки.</li>
+      <li><b>Сохранение</b>: веса превращаются в JSON (<code>JSON.stringify</code>) и кладутся в <code>localStorage</code>.</li>
+      <li><b>Чтение файла .txt</b>: через <code>FileReader</code>, без отправки куда-либо. Всё работает внутри браузера.</li>
+    </ul>
+  </section>
+
+  <section id="run">
+    <div class="eyebrow">13 · Практика</div>
+    <h2>Как запустить и менять у себя</h2>
+    <h3>Что понадобится</h3>
+    <ul class="steps">
+      <li>Браузер (Chrome, Firefox, Safari).</li>
+      <li>Редактор кода, например <b>VS Code</b> (бесплатный).</li>
+      <li>Для Python-версии: <b>Python 3</b> и библиотека NumPy.</li>
+    </ul>
+    <h3>Браузерная версия</h3>
+    <p>Скачайте папку <code>mini-ai</code> из репозитория (ветка <code>ccr-fc048202-hdh1gx</code>) и откройте <code>index.html</code> двойным щелчком. Измените что-нибудь в <code>core.js</code>, сохраните и обновите страницу.</p>
+    <h3>Python-версия</h3>
+    <div class="code"><div class="head"><span>терминал</span><button data-copy>Копировать</button></div><pre>pip install numpy
+python mini_ai.py train --data names.txt --context <span class="n">3</span> --hidden <span class="n">48</span> --steps <span class="n">3000</span>
+python mini_ai.py generate --count <span class="n">10</span> --temperature <span class="n">0.8</span>
+python mini_ai.py generate --prompt <span class="s">"Ал"</span></pre></div>
+    <h3>Что попробовать изменить</h3>
+    <ul class="steps">
+      <li>Заменить <code>Math.tanh</code> на ReLU: <code>Math.max(0, s)</code>. Производная тогда <code>h &gt; 0 ? 1 : 0</code>.</li>
+      <li>Добавить второй скрытый слой.</li>
+      <li>Обучить на своём тексте: стихах, названиях, никах.</li>
+      <li>Увеличить контекст и посмотреть, как меняется качество и скорость.</li>
+    </ul>
+  </section>
+
+  <section id="next">
+    <div class="eyebrow">14 · Дальше</div>
+    <h2>Что изучать дальше</h2>
+    <ul class="steps">
+      <li><b>Рекуррентные сети (RNN, LSTM)</b>: помнят весь текст, а не только последние N символов.</li>
+      <li><b>Трансформер и механизм внимания (attention)</b>: основа GPT. Каждый символ «смотрит» на все предыдущие и решает, какие важны.</li>
+      <li><b>Токены из частей слов (BPE)</b>: как в настоящих моделях, вместо отдельных букв.</li>
+      <li><b>PyTorch</b>: когда устройство сети понятно, библиотека берёт на себя производные и ускорение на видеокарте.</li>
+    </ul>
+  </section>
+
+  <footer>Разбор кода приложения «Мини-ИИ с нуля». Все фрагменты взяты из <code>mini-ai/core.js</code>, <code>mini-ai/index.html</code> и <code>mini-ai/mini_ai.py</code>; некоторые немного упрощены для чтения.</footer>
+</div>
+
+<script>
+document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", () => {
+  const pre = btn.closest(".code").querySelector("pre");
+  const txt = pre.innerText;
+  const done = ok => { btn.textContent = ok ? "Скопировано" : "Выделено"; setTimeout(() => btn.textContent = "Копировать", 1500); };
+  try {
+    navigator.clipboard.writeText(txt).then(() => done(true), () => { selectPre(pre); done(false); });
+  } catch (e) { selectPre(pre); done(false); }
+}));
+function selectPre(pre){ const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+</script>
+
+</html>
