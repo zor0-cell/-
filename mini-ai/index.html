@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Мини-ИИ с нуля</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: лабораторный журнал — одна колонка шагов 1→5, у каждого шага слева номер-штамп */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E7EBF1; --line:#D3D9E2;
+  --fg:#152033; --muted:#5A6678; --accent:#2B50D8; --accent-fg:#FFFFFF; --signal:#D9641E;
+  --good:#1E8A5A;
+  --f-display:"Unbounded","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E131C; --surface:#161D29; --sunk:#1D2533; --line:#2C3647;
+  --fg:#E5EAF2; --muted:#93A0B4; --accent:#7D9BFF; --accent-fg:#0E131C; --signal:#F2924F; --good:#4CC38A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E131C; --surface:#161D29; --sunk:#1D2533; --line:#2C3647;
+  --fg:#E5EAF2; --muted:#93A0B4; --accent:#7D9BFF; --accent-fg:#0E131C; --signal:#F2924F; --good:#4CC38A; color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-direction:column;gap:8px;padding-bottom:6px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(26px,6vw,40px);line-height:1.1;margin:0;letter-spacing:-0.01em;text-wrap:balance}
+.lede{color:var(--muted);max-width:62ch;margin:0}
+.pipeline{display:flex;flex-wrap:wrap;gap:6px;font-family:var(--f-mono);font-size:12px;color:var(--muted);margin-top:6px}
+.pipeline span{padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.pipeline span.on{border-color:var(--accent);color:var(--accent)}
+
+section.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+.stamp{width:44px;height:44px;border:2px solid var(--fg);border-radius:6px;display:grid;place-items:center;
+  font-family:var(--f-display);font-weight:700;font-size:18px}
+.step.done .stamp{border-color:var(--good);color:var(--good)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+h2{font-family:var(--f-display);font-weight:500;font-size:19px;margin:0;line-height:1.25}
+.why{font-size:13.5px;color:var(--muted);margin:0;max-width:68ch}
+.why b{color:var(--fg);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.label{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+button{font:600 14px var(--f-body);border-radius:6px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--sunk);color:var(--fg)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.seg{background:transparent}
+button.seg[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+textarea,input[type=text]{width:100%;font:13px/1.5 var(--f-mono);color:var(--fg);background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:10px}
+textarea{resize:vertical;min-height:140px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--muted)}
+.stats b{font-family:var(--f-mono);color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.vocab{display:flex;flex-wrap:wrap;gap:4px;max-height:150px;overflow:auto}
+.tok{font:12px var(--f-mono);display:inline-flex;gap:4px;align-items:baseline;padding:2px 6px;border-radius:4px;background:var(--sunk);border:1px solid var(--line)}
+.tok i{font-style:normal;color:var(--muted);font-size:10px}
+.encoded{font:12px/1.7 var(--f-mono);color:var(--muted);overflow-x:auto;white-space:nowrap;background:var(--sunk);border-radius:6px;padding:8px 10px}
+.encoded b{color:var(--fg);font-weight:600}
+
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.slider{display:flex;flex-direction:column;gap:4px;min-width:0}
+.slider .top{display:flex;justify-content:space-between;font-size:13px}
+.slider .top output{font-family:var(--f-mono);font-weight:600;font-variant-numeric:tabular-nums}
+.slider small{color:var(--muted);font-size:12px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+
+.arch{font:12px var(--f-mono);display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted)}
+.arch span{padding:5px 8px;border-radius:4px;border:1px solid var(--line);background:var(--sunk);color:var(--fg)}
+
+.chartbox{position:relative;background:var(--sunk);border-radius:6px;border:1px solid var(--line)}
+canvas#chart{display:block;width:100%;height:220px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.samples{font:13px/1.6 var(--f-mono);background:var(--sunk);border-radius:6px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;min-height:3em}
+.note{font-size:13px;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--sunk)}
+.note.warn{border-color:var(--signal)}
+.out{display:flex;flex-direction:column;gap:6px}
+.out div{font:14px var(--f-mono);padding:6px 10px;border-left:3px solid var(--accent);background:var(--sunk);border-radius:0 4px 4px 0;white-space:pre-wrap;word-break:break-word}
+.bars{display:flex;flex-direction:column;gap:4px}
+.bar{display:grid;grid-template-columns:44px minmax(0,1fr) 52px;gap:8px;align-items:center;font:12px var(--f-mono)}
+.bar .fill{height:14px;border-radius:3px;background:var(--accent);min-width:2px}
+.bar .ch{text-align:center;background:var(--sunk);border-radius:3px;padding:1px 0}
+.bar .pc{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+footer{color:var(--muted);font-size:12.5px;text-align:left;max-width:70ch}
+code{font-family:var(--f-mono);font-size:.92em;background:var(--sunk);padding:1px 4px;border-radius:3px}
+@media (max-width:520px){section.step{grid-template-columns:1fr}.stamp{width:36px;height:36px;font-size:15px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Мини-ИИ с нуля</h1>
+    <p class="lede">Обучите собственную нейросеть прямо в браузере. Здесь нет готовых библиотек машинного обучения: токенизатор, нейронная сеть, обратное распространение ошибки и оптимизатор Adam написаны вручную. Модель учится предсказывать следующий символ — так же, как большие языковые модели, только в миллионы раз меньше.</p>
+    <div class="pipeline" id="pipeline"><span data-s="1">текст</span><span data-s="2">токены</span><span data-s="3">нейросеть</span><span data-s="4">обучение</span><span data-s="5">генерация</span></div>
+  </header>
+
+  <!-- 1. ДАННЫЕ -->
+  <section class="step" id="s1">
+    <div class="stamp">1</div>
+    <div class="card">
+      <h2>Данные: чему учить</h2>
+      <p class="why">ИИ ничего не знает заранее — всё, что он умеет, он возьмёт из этих данных. Каждая строка — отдельный пример. Выберите набор или вставьте свой текст (стихи, имена, названия, код).</p>
+      <div class="row" role="group" aria-label="Набор данных">
+        <button class="seg" id="ds-names" aria-pressed="true">Имена</button>
+        <button class="seg" id="ds-proverbs" aria-pressed="false">Пословицы</button>
+        <button class="seg" id="ds-own" aria-pressed="false">Свой текст</button>
+        <label class="row" style="gap:6px;font-size:13px;color:var(--muted)">или файл .txt <input type="file" id="file" accept=".txt,text/plain" style="max-width:200px"></label>
+      </div>
+      <textarea id="data" spellcheck="false" aria-label="Обучающий текст"></textarea>
+      <div class="stats"><span>символов: <b id="st-chars">0</b></span><span>строк: <b id="st-lines">0</b></span><span>уникальных символов: <b id="st-vocab">0</b></span></div>
+    </div>
+  </section>
+
+  <!-- 2. ТОКЕНЫ -->
+  <section class="step" id="s2">
+    <div class="stamp">2</div>
+    <div class="card">
+      <h2>Токенизация: текст превращается в числа</h2>
+      <p class="why">Нейросеть понимает только числа. Каждому уникальному символу даём номер — это <b>словарь</b>. Символ <code>⏎</code> (конец строки) означает «начало / конец примера».</p>
+      <div class="vocab" id="vocab"></div>
+      <div class="label">Так модель видит начало текста</div>
+      <div class="encoded" id="encoded"></div>
+    </div>
+  </section>
+
+  <!-- 3. МОДЕЛЬ -->
+  <section class="step" id="s3">
+    <div class="stamp">3</div>
+    <div class="card">
+      <h2>Нейросеть: устройство мозга</h2>
+      <p class="why">Модель смотрит на последние <b>N символов</b> и угадывает следующий. Каждый символ превращается в вектор-<b>эмбеддинг</b>, векторы склеиваются и проходят через <b>скрытый слой</b> нейронов с функцией tanh, а слой <b>softmax</b> выдаёт вероятность каждого символа словаря.</p>
+      <div class="sliders">
+        <div class="slider"><div class="top"><label for="cfg-context">Контекст</label><output id="o-context"></output></div><input type="range" id="cfg-context" min="2" max="12" step="1"><small>сколько символов модель видит</small></div>
+        <div class="slider"><div class="top"><label for="cfg-embed">Эмбеддинг</label><output id="o-embed"></output></div><input type="range" id="cfg-embed" min="2" max="32" step="2"><small>размер вектора одного символа</small></div>
+        <div class="slider"><div class="top"><label for="cfg-hidden">Нейроны</label><output id="o-hidden"></output></div><input type="range" id="cfg-hidden" min="16" max="256" step="16"><small>ширина скрытого слоя</small></div>
+      </div>
+      <div class="arch" id="arch"></div>
+      <div class="row"><button class="primary" id="build">Создать модель</button><span class="stats" id="model-info">Модель ещё не создана.</span></div>
+    </div>
+  </section>
+
+  <!-- 4. ОБУЧЕНИЕ -->
+  <section class="step" id="s4">
+    <div class="stamp">4</div>
+    <div class="card">
+      <h2>Обучение: модель учится на ошибках</h2>
+      <p class="why">На каждом шаге берём 32 случайных примера, считаем <b>потерю</b> (насколько модель ошиблась), вычисляем <b>градиенты</b> обратным распространением и чуть-чуть сдвигаем все веса в сторону уменьшения ошибки. 10% строк отложены для <b>проверки</b>: на них модель не учится.</p>
+      <div class="sliders">
+        <div class="slider"><div class="top"><label for="cfg-lr">Скорость обучения</label><output id="o-lr"></output></div><input type="range" id="cfg-lr" min="0" max="5" step="1"><small>насколько сильно менять веса за шаг</small></div>
+        <div class="slider"><div class="top"><label for="cfg-batch">Батч</label><output id="o-batch"></output></div><input type="range" id="cfg-batch" min="8" max="128" step="8"><small>примеров за один шаг</small></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="train" disabled>Начать обучение</button>
+        <button id="reset" disabled>Сбросить веса</button>
+      </div>
+      <div class="stats"><span>шаг: <b id="t-step">0</b></span><span>потеря (обучение): <b id="t-train">—</b></span><span>потеря (проверка): <b id="t-val">—</b></span><span>скорость: <b id="t-speed">—</b></span></div>
+      <div class="chartbox"><canvas id="chart" aria-label="График потерь"></canvas></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>обучение</span><span><i style="background:var(--signal)"></i>проверка</span><span id="chance"></span></div>
+      <div id="fit-note" class="note" hidden></div>
+      <div class="label">Что модель пишет прямо сейчас</div>
+      <div class="samples" id="live">Здесь появятся примеры, когда начнётся обучение. Сначала это будет случайный набор символов.</div>
+    </div>
+  </section>
+
+  <!-- 5. ГЕНЕРАЦИЯ -->
+  <section class="step" id="s5">
+    <div class="stamp">5</div>
+    <div class="card">
+      <h2>Генерация: ваш ИИ пишет сам</h2>
+      <p class="why">Модель выдаёт вероятности следующего символа, мы выбираем один случайно (с учётом вероятностей), добавляем к тексту и повторяем. <b>Температура</b> меняет смелость: низкая — осторожно и однообразно, высокая — креативно и с ошибками.</p>
+      <div class="sliders">
+        <div class="slider"><div class="top"><label for="g-temp">Температура</label><output id="o-temp"></output></div><input type="range" id="g-temp" min="0.1" max="2" step="0.1"></div>
+        <div class="slider"><div class="top"><label for="g-len">Макс. длина</label><output id="o-len"></output></div><input type="range" id="g-len" min="10" max="400" step="10"></div>
+      </div>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="g-prompt" placeholder="Начало текста (можно оставить пустым)" aria-label="Начало текста"><button class="primary" id="gen" disabled>Сгенерировать</button></div>
+      <div class="out" id="gen-out"></div>
+      <details>
+        <summary>Заглянуть внутрь: что модель думает о следующем символе</summary>
+        <p class="why" style="margin-top:8px">Вероятности, которые модель даёт после текста из поля выше. Меняйте текст — график обновится.</p>
+        <div class="bars" id="bars"></div>
+      </details>
+      <details>
+        <summary>Сохранить или загрузить модель</summary>
+        <p class="why" style="margin-top:8px">Модель — это просто числа (веса). Скопируйте их в формате JSON, чтобы сохранить, или вставьте ранее сохранённые. Последняя модель также запоминается в этом браузере.</p>
+        <div class="row"><button id="exp" disabled>Показать JSON модели</button><button id="copy" disabled>Скопировать</button><button id="imp">Загрузить из поля</button></div>
+        <textarea id="json" spellcheck="false" placeholder="Сюда появится JSON модели или вставьте свой" aria-label="JSON модели" style="min-height:90px;margin-top:10px"></textarea>
+        <div class="stats" id="io-msg"></div>
+      </details>
+    </div>
+  </section>
+
+  <footer>Модель: символьная многослойная нейросеть (MLP по Бенжио, 2003). Тот же алгоритм на Python/NumPy лежит рядом в файле <code>mini_ai.py</code> — его можно обучать на компьютере на больших текстах.</footer>
+</div>
+
+<script src="core.js"></script>
+<script src="data.js"></script>
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+const DATA = window.MINI_AI_DATA;
+const LRS = [0.0005, 0.001, 0.002, 0.003, 0.005, 0.01];
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+const S = { preset:"names", model:null, ids:null, split:0, valFrom:0, running:false, hist:[], rand:MiniAI.rng(Date.now()),
+  stopAtNewline:true, ownText:"" };
+
+// ---------- шаг 1: данные ----------
+function setPreset(p){
+  S.preset = p;
+  ["names","proverbs","own"].forEach(k => $("ds-"+k).setAttribute("aria-pressed", String(k===p)));
+  if (p === "own") { $("data").value = S.ownText || "Вставьте сюда свой текст.\nКаждая строка — отдельный пример.\n"; S.stopAtNewline = true; }
+  else { const d = DATA[p]; $("data").value = d.text; S.stopAtNewline = d.stopAtNewline; $("cfg-context").value = d.context; $("cfg-embed").value = d.embed; $("cfg-hidden").value = d.hidden; $("g-len").value = d.maxLen; }
+  syncSliders(); onData();
+}
+["names","proverbs","own"].forEach(k => $("ds-"+k).addEventListener("click", () => setPreset(k)));
+$("file").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { S.ownText = String(r.result); setPreset("own"); }; r.readAsText(f, "utf-8");
+});
+$("data").addEventListener("input", () => { if (S.preset === "own") S.ownText = $("data").value; onData(); });
+
+const show = ch => ch === "\n" ? "⏎" : ch === " " ? "␣" : ch === "\t" ? "⇥" : ch;
+function onData(){
+  const t = $("data").value;
+  const v = MiniAI.buildVocab(t);
+  $("st-chars").textContent = t.length.toLocaleString("ru");
+  $("st-lines").textContent = t.split("\n").filter(s=>s.trim()).length.toLocaleString("ru");
+  $("st-vocab").textContent = v.size;
+  $("vocab").innerHTML = v.chars.map((c,i) => `<span class="tok">${esc(show(c))}<i>${i}</i></span>`).join("");
+  const head = Array.from(t.slice(0, 24));
+  $("encoded").innerHTML = head.map(c => `<b>${esc(show(c))}</b>→${v.stoi.get(c)}`).join("&nbsp; ");
+  if (S.model && S.vocabKey !== v.chars.join("")) markStale("Данные изменились — создайте модель заново (шаг 3).");
+  progress();
+}
+function esc(s){return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+// ---------- шаг 3: модель ----------
+function syncSliders(){
+  $("o-context").textContent = $("cfg-context").value + " симв.";
+  $("o-embed").textContent = $("cfg-embed").value;
+  $("o-hidden").textContent = $("cfg-hidden").value;
+  $("o-lr").textContent = LRS[+$("cfg-lr").value];
+  $("o-batch").textContent = $("cfg-batch").value;
+  $("o-temp").textContent = (+$("g-temp").value).toFixed(1);
+  $("o-len").textContent = $("g-len").value;
+  const V = MiniAI.buildVocab($("data").value).size, C=+$("cfg-context").value, E=+$("cfg-embed").value, H=+$("cfg-hidden").value;
+  const n = V*E + C*E*H + H + H*V + V;
+  $("arch").innerHTML = `<span>${C} симв.</span>→<span>эмбеддинг ${C}×${E}</span>→<span>${H} нейронов tanh</span>→<span>softmax ${V}</span><span style="border:none;background:none;color:var(--muted)">≈ ${n.toLocaleString("ru")} параметров</span>`;
+}
+document.querySelectorAll("input[type=range]").forEach(r => r.addEventListener("input", () => { syncSliders(); if (r.id.startsWith("cfg-") && ["cfg-context","cfg-embed","cfg-hidden"].includes(r.id) && S.model) markStale("Размер сети изменён — нажмите «Создать модель», чтобы применить."); if (r.id === "g-temp" || r.id==="g-len") {} }));
+
+function markStale(msg){ $("model-info").textContent = msg; }
+
+function buildModel(){
+  stop();
+  const text = $("data").value;
+  if (text.trim().length < 20) { $("model-info").textContent = "Нужно хотя бы 20 символов текста."; return; }
+  // перемешиваем строки и откладываем 10% для проверки
+  const lines = text.split("\n").filter(s => s.trim());
+  const r = MiniAI.rng(1234);
+  for (let i = lines.length-1; i > 0; i--) { const j = Math.floor(r()*(i+1)); [lines[i],lines[j]] = [lines[j],lines[i]]; }
+  const nVal = lines.length >= 10 ? Math.max(1, Math.round(lines.length*0.1)) : 0;
+  const trainText = lines.slice(nVal).join("\n") + "\n", valText = lines.slice(0,nVal).join("\n") + (nVal ? "\n" : "");
+  const vocab = MiniAI.buildVocab(text);
+  S.vocabKey = vocab.chars.join("");
+  S.ids = MiniAI.encode(vocab, trainText + valText);
+  S.split = trainText.length; S.hasVal = nVal > 0;
+  S.model = MiniAI.createModel(vocab, { context:+$("cfg-context").value, embed:+$("cfg-embed").value, hidden:+$("cfg-hidden").value }, (Math.random()*1e9)|0);
+  S.hist = []; S.lines = lines;
+  S.chance = Math.log(vocab.size);
+  $("model-info").innerHTML = `Создана: <b>${MiniAI.paramCount(S.model).toLocaleString("ru")}</b> параметров со случайными значениями.`;
+  $("t-step").textContent = "0"; $("t-train").textContent = "—";
+  $("t-val").textContent = S.hasVal ? MiniAI.evalLoss(S.model, S.ids, S.split, S.ids.length, 300, S.rand).toFixed(3) : "нет данных";
+  $("fit-note").hidden = true;
+  $("chance").textContent = `случайное угадывание: ${S.chance.toFixed(2)}`;
+  enable(true); drawChart(); liveSamples(); updateBars(); progress();
+}
+$("build").addEventListener("click", buildModel);
+function enable(on){ ["train","reset","gen","exp","copy"].forEach(id => $(id).disabled = !on); }
+
+// ---------- шаг 4: обучение ----------
+function stop(){ S.running = false; $("train").textContent = S.model && S.model.step ? "Продолжить обучение" : "Начать обучение"; }
+$("train").addEventListener("click", () => { if (S.running) { stop(); save(); } else { S.running = true; $("train").textContent = "Пауза"; loop(); } });
+$("reset").addEventListener("click", buildModel);
+
+let lastUi = 0, lastSample = 0, ema = null;
+function loop(){
+  if (!S.running || !S.model) return;
+  const m = S.model, t0 = performance.now();
+  const opts = { batch:+$("cfg-batch").value, lr:LRS[+$("cfg-lr").value], rand:S.rand, from:0, to:S.split };
+  let n = 0;
+  while (performance.now() - t0 < 30) {
+    const l = MiniAI.trainStep(m, S.ids, opts);
+    ema = ema == null ? l : ema*0.98 + l*0.02; n++;
+    if (m.step % 50 === 0) {
+      const val = S.hasVal ? MiniAI.evalLoss(m, S.ids, S.split, S.ids.length, 200, S.rand) : null;
+      S.hist.push({ s:m.step, tr:ema, va:val });
+      if (S.hist.length > 600) S.hist = S.hist.filter((_,i) => i%2===0);
+    }
+  }
+  const now = performance.now();
+  if (now - lastUi > 120) {
+    lastUi = now;
+    $("t-step").textContent = m.step.toLocaleString("ru");
+    $("t-train").textContent = ema.toFixed(3);
+    const last = S.hist[S.hist.length-1];
+    if (last && last.va != null) $("t-val").textContent = last.va.toFixed(3);
+    $("t-speed").textContent = Math.round(n / ((now - t0)/1000)).toLocaleString("ru") + " шаг/с";
+    drawChart(); fitNote();
+  }
+  if (now - lastSample > 900) { lastSample = now; liveSamples(); updateBars(); }
+  requestAnimationFrame(loop);
+}
+function fitNote(){
+  const h = S.hist; if (h.length < 8 || !S.hasVal) return;
+  const best = h.reduce((a,b) => b.va < a.va ? b : a), last = h[h.length-1];
+  const el = $("fit-note");
+  if (last.va - best.va > 0.25 && last.tr < last.va - 0.4) {
+    el.hidden = false; el.className = "note warn";
+    el.innerHTML = `<b>Переобучение.</b> Потеря на обучении падает, а на проверке растёт: модель начала заучивать примеры наизусть, а не понимать закономерности. Лучшая проверка была на шаге ${best.s.toLocaleString("ru")} (${best.va.toFixed(2)}). Помогут: больше данных, меньше нейронов или меньше шагов.`;
+  } else if (last.va < S.chance - 0.8) {
+    el.hidden = false; el.className = "note";
+    el.innerHTML = `Модель учится: потеря на проверке ${last.va.toFixed(2)} против ${S.chance.toFixed(2)} у случайного угадывания.`;
+  }
+}
+function liveSamples(){
+  if (!S.model) return;
+  const out = [];
+  const lines = S.stopAtNewline ? 5 : 1;
+  for (let i = 0; i < lines; i++) out.push(MiniAI.generate(S.model, { maxLen: S.stopAtNewline ? Math.min(+$("g-len").value, 80) : 160, stopAtNewline:S.stopAtNewline, temperature:0.8, rand:S.rand }));
+  $("live").textContent = out.join("\n");
+}
+
+// график
+function drawChart(){
+  const cv = $("chart"), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  const css = getComputedStyle(document.documentElement);
+  const col = k => css.getPropertyValue(k).trim();
+  const pad = { l:40, r:12, t:12, b:24 };
+  const hist = S.hist;
+  const maxY = Math.max(1, Math.ceil((S.chance || 4) + 0.3));
+  const maxX = Math.max(500, hist.length ? hist[hist.length-1].s : 0);
+  const X = s => pad.l + (s/maxX)*(w-pad.l-pad.r), Y = v => pad.t + (1 - Math.min(v,maxY)/maxY)*(h-pad.t-pad.b);
+  g.font = "11px " + col("--f-mono"); g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
+  for (let v = 0; v <= maxY; v++) { g.beginPath(); g.moveTo(pad.l, Y(v)); g.lineTo(w-pad.r, Y(v)); g.stroke(); g.textAlign="right"; g.fillText(v, pad.l-6, Y(v)+4); }
+  g.textAlign = "left"; g.fillText("0", pad.l, h-6); g.textAlign = "right"; g.fillText(maxX.toLocaleString("ru") + " шагов", w-pad.r, h-6);
+  if (S.chance) { g.setLineDash([4,4]); g.strokeStyle = col("--muted"); g.beginPath(); g.moveTo(pad.l, Y(S.chance)); g.lineTo(w-pad.r, Y(S.chance)); g.stroke(); g.setLineDash([]); }
+  const line = (key, c) => {
+    const pts = hist.filter(p => p[key] != null); if (pts.length < 2) return;
+    g.strokeStyle = c; g.lineWidth = 2; g.beginPath();
+    pts.forEach((p,i) => i ? g.lineTo(X(p.s), Y(p[key])) : g.moveTo(X(p.s), Y(p[key]))); g.stroke();
+    const e = pts[pts.length-1]; g.fillStyle = c; g.beginPath(); g.arc(X(e.s), Y(e[key]), 3.5, 0, 7); g.fill();
+  };
+  line("tr", col("--accent")); line("va", col("--signal"));
+  if (!hist.length) { g.fillStyle = col("--muted"); g.textAlign = "center"; g.font = "13px " + col("--f-body"); g.fillText(S.model ? "Нажмите «Начать обучение»" : "Сначала создайте модель на шаге 3", w/2, h/2); }
+}
+window.addEventListener("resize", drawChart);
+if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", drawChart);
+
+// ---------- шаг 5: генерация ----------
+$("gen").addEventListener("click", () => {
+  if (!S.model) return;
+  const n = S.stopAtNewline ? 6 : 2, res = [];
+  for (let i = 0; i < n; i++) res.push(MiniAI.generate(S.model, { prompt:$("g-prompt").value, maxLen:+$("g-len").value, temperature:+$("g-temp").value, stopAtNewline:S.stopAtNewline, rand:S.rand }));
+  const known = new Set(S.lines || []);
+  $("gen-out").innerHTML = res.map(t => `<div>${esc(t)}${S.stopAtNewline && t && !known.has(t) ? ' <span style="color:var(--good);font-size:11px">новое</span>' : ""}</div>`).join("");
+  progress(true);
+});
+$("g-prompt").addEventListener("input", updateBars);
+$("g-prompt").addEventListener("keydown", e => { if (e.key === "Enter") $("gen").click(); });
+function updateBars(){
+  if (!S.model) { $("bars").innerHTML = '<div class="why">Сначала создайте модель.</div>'; return; }
+  const p = MiniAI.predict(S.model, $("g-prompt").value);
+  const top = p.map((v,i) => [v,i]).sort((a,b) => b[0]-a[0]).slice(0,10);
+  const mx = top[0][0] || 1;
+  $("bars").innerHTML = top.map(([v,i]) => `<div class="bar"><span class="ch">${esc(show(S.model.chars[i]))}</span><span><span class="fill" style="display:block;width:${(v/mx*100).toFixed(1)}%"></span></span><span class="pc">${(v*100).toFixed(1)}%</span></div>`).join("");
+}
+
+// сохранение
+function save(){ if (S.model) store.set("mini-ai-model", MiniAI.exportModel(S.model)); }
+$("exp").addEventListener("click", () => { $("json").value = MiniAI.exportModel(S.model); $("io-msg").textContent = `JSON: ${($("json").value.length/1024).toFixed(0)} КБ`; });
+$("copy").addEventListener("click", () => {
+  const txt = $("json").value || MiniAI.exportModel(S.model); $("json").value = txt;
+  navigator.clipboard.writeText(txt).then(() => $("io-msg").textContent = "Скопировано в буфер обмена.",
+    () => { $("json").select(); $("io-msg").textContent = "Не удалось скопировать автоматически — текст выделен, скопируйте его вручную."; });
+});
+$("imp").addEventListener("click", () => {
+  try { loadModel(MiniAI.importModel($("json").value)); $("io-msg").textContent = "Модель загружена."; }
+  catch (e) { $("io-msg").textContent = "Не получилось загрузить: " + e.message + ". Вставьте JSON, полученный кнопкой «Показать JSON модели»."; }
+});
+function loadModel(m){
+  stop(); S.model = m;
+  // обучать дальше можно на текущем тексте, если словарь совпадает
+  const v = MiniAI.buildVocab($("data").value);
+  S.vocabKey = m.chars.join("");
+  if (v.chars.join("") === S.vocabKey) { S.ids = MiniAI.encode(v, $("data").value); S.split = S.ids.length; S.hasVal = false; S.lines = $("data").value.split("\n"); }
+  else { S.ids = null; }
+  S.chance = Math.log(m.V); S.hist = [];
+  $("model-info").innerHTML = `Загружена: <b>${MiniAI.paramCount(m).toLocaleString("ru")}</b> параметров, обучалась ${m.step.toLocaleString("ru")} шагов.`;
+  enable(true); $("train").disabled = !S.ids; $("reset").disabled = !S.ids;
+  liveSamples(); updateBars(); drawChart(); progress(true);
+}
+
+// прогресс по шагам
+function progress(generated){
+  if (generated) S.generated = true;
+  const done = { 1: $("data").value.trim().length >= 20, 2: $("data").value.length > 0, 3: !!S.model, 4: !!(S.model && S.model.step > 200), 5: !!S.generated };
+  for (let i = 1; i <= 5; i++) { $("s"+i).classList.toggle("done", done[i]); document.querySelector(`#pipeline [data-s="${i}"]`).classList.toggle("on", done[i]); }
+}
+
+// старт
+$("cfg-embed").value = 10; $("cfg-hidden").value = 96; $("cfg-lr").value = 3; $("cfg-batch").value = 32; $("g-temp").value = 0.8;
+setPreset("names");
+const saved = store.get("mini-ai-model");
+if (saved) { try { loadModel(MiniAI.importModel(saved)); } catch (e) { buildModel(); } } else buildModel();
+})();
+</script>
+</body>
+</html>
