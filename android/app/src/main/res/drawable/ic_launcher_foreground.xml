@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Two overlapping droplet shapes, Niagara-style, inside the safe zone -->
+    <path
+        android:fillColor="#9FC3FF"
+        android:pathData="M47,32 C47,32 38,46 38,58 C38,69 43,76 50,76 C52,76 54,75.5 55.5,74.5 C51,72 48,66 48,58 C48,48 52,39 56,33 C53,31.5 50,31 47,32 Z" />
+    <path
+        android:fillColor="#3E7BFF"
+        android:pathData="M61,32 C61,32 70,46 70,58 C70,70 64,78 56,78 C48,78 42,70 42,58 C42,46 51,32 51,32 C54,36 58,43 58,52 C58,60 55,65 56,65 C58,65 61,60 61,52 C61,44 58,36 56,33 C58,32 60,31.6 61,32 Z" />
+</vector>
