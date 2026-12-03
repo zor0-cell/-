@@ -33,17 +33,36 @@
             android:textColor="@color/muted"
             android:textSize="15sp" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/list"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="12dp"
-            android:paddingStart="18dp"
-            android:paddingEnd="46dp"
-            android:paddingBottom="24dp"
-            android:clipToPadding="false"
-            android:scrollbars="none" />
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_marginTop="12dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="46dp"
+                android:paddingBottom="96dp"
+                android:clipToPadding="false"
+                android:scrollbars="none" />
+
+            <TextView
+                android:id="@+id/hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginStart="28dp"
+                android:layout_marginEnd="28dp"
+                android:gravity="center"
+                android:text="Нет закреплённых приложений.\nОткройте все приложения кнопкой справа внизу и удерживайте приложение, чтобы закрепить его здесь."
+                android:textColor="@color/muted"
+                android:textSize="15sp"
+                android:lineSpacingExtra="4dp"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
     <com.niagara.clone.AzScroller
@@ -52,8 +71,9 @@
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layout_marginTop="150dp"
-        android:layout_marginBottom="40dp"
-        android:paddingEnd="4dp" />
+        android:layout_marginBottom="100dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/bubble"
@@ -66,5 +86,19 @@
         android:textSize="26sp"
         android:textStyle="bold"
         android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/fab"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/fab_bg"
+        android:gravity="center"
+        android:text="☰"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:elevation="6dp" />
 
 </FrameLayout>

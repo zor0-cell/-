@@ -2,46 +2,82 @@ package com.niagara.clone
 
 import android.app.Activity
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
+import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Minimal Niagara-style home screen:
- * live clock + date, alphabetical app list with circular icons,
- * and an A–Z rail that jumps the list to a letter.
+ * Niagara-style home screen.
+ *
+ * HOME mode shows only the user's pinned (favourite) apps, like the real
+ * launcher's home. The round button opens ALL mode: the full alphabetical
+ * list with the A–Z rail. Long-press any app to pin/unpin it.
  */
 class MainActivity : Activity() {
+
+    private enum class Mode { HOME, ALL }
 
     private lateinit var list: RecyclerView
     private lateinit var az: AzScroller
     private lateinit var bubble: TextView
+    private lateinit var hint: TextView
+    private lateinit var fab: TextView
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var adapter: AppAdapter
+    private lateinit var prefs: SharedPreferences
 
-    private val apps = ArrayList<AppInfo>()
+    private val allApps = ArrayList<AppInfo>()
+    private val favorites = ArrayList<String>()   // package names, in order
+    private var mode = Mode.HOME
+
     private val hideBubble = Runnable { bubble.visibility = View.GONE }
+
+    // Sensible first-run pins, matched by package name if installed.
+    private val seedPackages = listOf(
+        "com.instagram.android",
+        "org.telegram.messenger", "org.telegram.messenger.web",
+        "com.android.chrome",
+        "com.google.android.dialer", "com.android.dialer",
+        "com.samsung.android.dialer", "com.android.server.telecom",
+        "com.anthropic.claude",
+        "com.whatsapp",
+        "com.google.android.gm",
+        "com.google.android.apps.maps",
+        "com.android.vending"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContentView(R.layout.activity_main)
+
+        prefs = getSharedPreferences("niagara", MODE_PRIVATE)
+        loadFavorites()
 
         list = findViewById(R.id.list)
         az = findViewById(R.id.az)
         bubble = findViewById(R.id.bubble)
+        hint = findViewById(R.id.hint)
+        fab = findViewById(R.id.fab)
 
         layoutManager = LinearLayoutManager(this)
         list.layoutManager = layoutManager
-        adapter = AppAdapter(apps) { info -> launchApp(info) }
+        adapter = AppAdapter(
+            onClick = { info -> launchApp(info) },
+            onLongClick = { info -> toggleFavorite(info) }
+        )
         list.adapter = adapter
 
         az.onLetter = { letter -> jumpTo(letter) }
+        fab.setOnClickListener { toggleMode() }
 
         loadApps()
     }
+
+    // ---- data ------------------------------------------------------------
 
     private fun loadApps() {
         Thread {
@@ -59,15 +95,77 @@ class MainActivity : Activity() {
                 tmp.add(AppInfo(label, pkg, ri.loadIcon(pm)))
             }
             tmp.sortBy { it.label.lowercase() }
-            val letters = tmp.map { firstLetter(it.label) }.distinct()
 
             runOnUiThread {
-                apps.clear()
-                apps.addAll(tmp)
-                adapter.notifyDataSetChanged()
-                az.letters = letters
+                allApps.clear()
+                allApps.addAll(tmp)
+                seedFavoritesIfFirstRun()
+                render()
             }
         }.start()
+    }
+
+    private fun seedFavoritesIfFirstRun() {
+        if (prefs.getBoolean("seeded", false)) return
+        val picked = ArrayList<String>()
+        for (p in seedPackages) {
+            if (picked.size >= 8) break
+            if (allApps.any { it.pkg == p } && !picked.contains(p)) picked.add(p)
+        }
+        favorites.clear()
+        favorites.addAll(picked)
+        prefs.edit().putBoolean("seeded", true).apply()
+        saveFavorites()
+    }
+
+    private fun loadFavorites() {
+        favorites.clear()
+        val raw = prefs.getString("fav", "") ?: ""
+        if (raw.isNotEmpty()) favorites.addAll(raw.split("\n").filter { it.isNotBlank() })
+    }
+
+    private fun saveFavorites() {
+        prefs.edit().putString("fav", favorites.joinToString("\n")).apply()
+    }
+
+    // ---- rendering -------------------------------------------------------
+
+    private fun currentData(): List<AppInfo> =
+        if (mode == Mode.HOME) favorites.mapNotNull { p -> allApps.firstOrNull { it.pkg == p } }
+        else allApps
+
+    private fun render() {
+        val data = currentData()
+        val inAll = mode == Mode.ALL
+        adapter.submit(data, favorites.toSet(), showStars = inAll)
+        az.visibility = if (inAll) View.VISIBLE else View.GONE
+        if (inAll) az.letters = data.map { firstLetter(it.label) }.distinct()
+        hint.visibility = if (mode == Mode.HOME && data.isEmpty()) View.VISIBLE else View.GONE
+        fab.text = if (inAll) "⌂" else "☰"   // ⌂ home  /  ☰ all apps
+    }
+
+    private fun toggleMode() {
+        mode = if (mode == Mode.HOME) Mode.ALL else Mode.HOME
+        layoutManager.scrollToPosition(0)
+        render()
+    }
+
+    // ---- actions ---------------------------------------------------------
+
+    private fun toggleFavorite(info: AppInfo) {
+        val nowPinned: Boolean
+        if (favorites.contains(info.pkg)) {
+            favorites.remove(info.pkg); nowPinned = false
+        } else {
+            favorites.add(info.pkg); nowPinned = true
+        }
+        saveFavorites()
+        render()
+        Toast.makeText(
+            this,
+            (if (nowPinned) "Закреплено: " else "Откреплено: ") + info.label,
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun firstLetter(s: String): String {
@@ -76,7 +174,8 @@ class MainActivity : Activity() {
     }
 
     private fun jumpTo(letter: String) {
-        val idx = apps.indexOfFirst { firstLetter(it.label) == letter }
+        val data = currentData()
+        val idx = data.indexOfFirst { firstLetter(it.label) == letter }
         if (idx >= 0) {
             layoutManager.scrollToPositionWithOffset(idx, 0)
             bubble.text = letter
@@ -94,13 +193,17 @@ class MainActivity : Activity() {
                 startActivity(i)
             }
         } catch (_: Exception) {
-            // App may have been uninstalled; ignore.
         }
     }
 
-    /** Pressing Back should keep us on the home screen. */
+    /** Back returns to the home (favourites) view, or stays put. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // no-op: stay on the launcher
+        if (mode == Mode.ALL) {
+            mode = Mode.HOME
+            layoutManager.scrollToPosition(0)
+            render()
+        }
+        // On HOME: do nothing, stay on the launcher.
     }
 }

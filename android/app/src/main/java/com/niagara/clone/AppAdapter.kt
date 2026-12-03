@@ -9,22 +9,33 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
-/** Renders the vertical app list with circular icons. */
+/** Renders the app list with circular icons and a pin (★) marker. */
 class AppAdapter(
-    private val items: List<AppInfo>,
-    private val onClick: (AppInfo) -> Unit
+    private val onClick: (AppInfo) -> Unit,
+    private val onLongClick: (AppInfo) -> Unit
 ) : RecyclerView.Adapter<AppAdapter.VH>() {
+
+    private var items: List<AppInfo> = emptyList()
+    private var favorites: Set<String> = emptySet()
+    private var showStars: Boolean = false
+
+    fun submit(newItems: List<AppInfo>, favorites: Set<String>, showStars: Boolean) {
+        this.items = newItems
+        this.favorites = favorites
+        this.showStars = showStars
+        notifyDataSetChanged()
+    }
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val icon: ImageView = v.findViewById(R.id.icon)
         val name: TextView = v.findViewById(R.id.name)
+        val star: TextView = v.findViewById(R.id.star)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_app, parent, false)
         val vh = VH(v)
-        // Clip each icon to a circle, Niagara-style.
         vh.icon.clipToOutline = true
         vh.icon.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -38,7 +49,13 @@ class AppAdapter(
         val item = items[position]
         holder.icon.setImageDrawable(item.icon)
         holder.name.text = item.label
+        holder.star.visibility =
+            if (showStars && favorites.contains(item.pkg)) View.VISIBLE else View.GONE
         holder.itemView.setOnClickListener { onClick(item) }
+        holder.itemView.setOnLongClickListener {
+            onLongClick(item)
+            true
+        }
     }
 
     override fun getItemCount(): Int = items.size
