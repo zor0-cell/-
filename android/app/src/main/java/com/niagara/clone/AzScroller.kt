@@ -22,11 +22,13 @@ class AzScroller @JvmOverloads constructor(
 
     var onLetter: ((String) -> Unit)? = null
 
+    private val maxTextSize = 11f * resources.displayMetrics.scaledDensity
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#8A93A6")
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
-        textSize = 11f * resources.displayMetrics.scaledDensity
+        textSize = maxTextSize
     }
 
     private var lastIndex = -1
@@ -36,9 +38,12 @@ class AzScroller @JvmOverloads constructor(
         val count = letters.size
         if (count == 0) return
         val cellH = height.toFloat() / count
+        // Shrink letters so a long A–Z list never overlaps.
+        paint.textSize = minOf(maxTextSize, cellH * 0.82f)
         val cx = width / 2f
+        val fm = paint.fontMetrics
         for (i in 0 until count) {
-            val cy = cellH * i + cellH / 2f + paint.textSize / 3f
+            val cy = cellH * i + cellH / 2f - (fm.ascent + fm.descent) / 2f
             canvas.drawText(letters[i], cx, cy, paint)
         }
     }
