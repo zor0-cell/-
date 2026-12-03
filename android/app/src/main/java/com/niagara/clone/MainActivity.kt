@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         )
         list.adapter = adapter
 
-        az.onLetter = { letter -> jumpTo(letter) }
+        az.onLetter = { letter, y -> jumpTo(letter, y) }
         fab.setOnClickListener { toggleMode() }
 
         // Long-press on the clock or date opens settings.
@@ -177,8 +177,9 @@ class MainActivity : Activity() {
         val data = currentData()
         val inAll = mode == Mode.ALL
         adapter.submit(data, favorites.toSet(), showStars = inAll)
-        az.visibility = if (inAll) View.VISIBLE else View.GONE
-        if (inAll) az.letters = data.map { firstLetter(it.label) }.distinct()
+        // The A–Z rail is always visible and always lists every app, so you can
+        // jump straight into the full list from the favourites home.
+        az.letters = allApps.map { firstLetter(it.label) }.distinct()
         hint.visibility = if (mode == Mode.HOME && data.isEmpty()) View.VISIBLE else View.GONE
         widgetContainer.visibility = if (inAll || widgetIds.isEmpty()) View.GONE else View.VISIBLE
         fab.text = if (inAll) "⌂" else "☰"   // ⌂ / ☰
@@ -213,16 +214,22 @@ class MainActivity : Activity() {
         return if (c.isLetter()) c.toString() else "#"
     }
 
-    private fun jumpTo(letter: String) {
+    private fun jumpTo(letter: String, railY: Float) {
+        // Touching the alphabet from the home opens the full list at that letter.
+        if (mode == Mode.HOME) {
+            mode = Mode.ALL
+            render()
+        }
         val data = currentData()
         val idx = data.indexOfFirst { firstLetter(it.label) == letter }
-        if (idx >= 0) {
-            layoutManager.scrollToPositionWithOffset(idx, 0)
-            bubble.text = letter
-            bubble.visibility = View.VISIBLE
-            bubble.removeCallbacks(hideBubble)
-            bubble.postDelayed(hideBubble, 600)
-        }
+        if (idx >= 0) layoutManager.scrollToPositionWithOffset(idx, 0)
+
+        bubble.text = letter
+        val half = 32 * resources.displayMetrics.density
+        bubble.translationY = (az.y + railY - half).coerceAtLeast(0f)
+        bubble.visibility = View.VISIBLE
+        bubble.removeCallbacks(hideBubble)
+        bubble.postDelayed(hideBubble, 650)
     }
 
     private fun launchApp(info: AppInfo) {
