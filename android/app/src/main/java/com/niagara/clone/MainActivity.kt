@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         const val REQ_CONFIGURE = 2
         const val DEF_ICON = 44
         const val DEF_TEXT = 17
+        const val STAR = "★"
     }
 
     private lateinit var list: RecyclerView
@@ -175,9 +176,9 @@ class MainActivity : Activity() {
         val data = currentData()
         val inAll = mode == Mode.ALL
         adapter.submit(data, favorites.toSet(), showStars = inAll)
-        // The A–Z rail is always visible and always lists every app, so you can
-        // jump straight into the full list from the favourites home.
-        az.letters = allApps.map { firstLetter(it.label) }.distinct()
+        // The rail starts with ★ (your pinned favourites) and then the alphabet,
+        // so you can jump back to the home or into the full list at any letter.
+        az.letters = listOf(STAR) + allApps.map { firstLetter(it.label) }.distinct()
         hint.visibility = if (mode == Mode.HOME && data.isEmpty()) View.VISIBLE else View.GONE
         widgetContainer.visibility = if (inAll || widgetIds.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -206,6 +207,16 @@ class MainActivity : Activity() {
     }
 
     private fun jumpTo(letter: String, railY: Float) {
+        // ★ is the favourites shortcut — it takes you back to the home.
+        if (letter == STAR) {
+            if (mode != Mode.HOME) {
+                mode = Mode.HOME
+                layoutManager.scrollToPosition(0)
+                render()
+            }
+            showBubble(STAR, railY)
+            return
+        }
         // Touching the alphabet from the home opens the full list at that letter.
         if (mode == Mode.HOME) {
             mode = Mode.ALL
@@ -214,8 +225,11 @@ class MainActivity : Activity() {
         val data = currentData()
         val idx = data.indexOfFirst { firstLetter(it.label) == letter }
         if (idx >= 0) layoutManager.scrollToPositionWithOffset(idx, 0)
+        showBubble(letter, railY)
+    }
 
-        bubble.text = letter
+    private fun showBubble(text: String, railY: Float) {
+        bubble.text = text
         val half = 32 * resources.displayMetrics.density
         bubble.translationY = (az.y + railY - half).coerceAtLeast(0f)
         bubble.visibility = View.VISIBLE
@@ -260,8 +274,35 @@ class MainActivity : Activity() {
         })
 
         findViewById<View>(R.id.settingsClose).setOnClickListener { closeSettings() }
+        findViewById<Button>(R.id.btnFavorites).setOnClickListener { chooseFavorites() }
         findViewById<Button>(R.id.btnWall).setOnClickListener { chooseWallpaper() }
         findViewById<Button>(R.id.btnWidget).setOnClickListener { closeSettings(); pickWidget() }
+    }
+
+    /** Multi-select list of every app; checked ones become the ★ favourites. */
+    private fun chooseFavorites() {
+        if (allApps.isEmpty()) {
+            Toast.makeText(this, "Приложения ещё загружаются…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = allApps.map { it.label }.toTypedArray()
+        val checked = BooleanArray(allApps.size) { favorites.contains(allApps[it].pkg) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.choose_favorites)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(R.string.done) { _, _ ->
+                favorites.clear()
+                for (i in allApps.indices) if (checked[i]) favorites.add(allApps[i].pkg)
+                saveFavorites()
+                render()
+                Toast.makeText(
+                    this, "Избранных: " + favorites.size, Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun openSettings() { settingsPanel.visibility = View.VISIBLE }
