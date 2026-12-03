@@ -1,6 +1,7 @@
 package com.niagara.clone
 
 import android.graphics.Outline
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,7 +10,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
-/** Renders the app list with circular icons and a pin (★) marker. */
+/** App list with circular icons, pin (★) marker and adjustable sizes. */
 class AppAdapter(
     private val onClick: (AppInfo) -> Unit,
     private val onLongClick: (AppInfo) -> Unit
@@ -18,11 +19,19 @@ class AppAdapter(
     private var items: List<AppInfo> = emptyList()
     private var favorites: Set<String> = emptySet()
     private var showStars: Boolean = false
+    private var iconSizeDp: Int = 44
+    private var textSizeSp: Float = 17f
 
     fun submit(newItems: List<AppInfo>, favorites: Set<String>, showStars: Boolean) {
         this.items = newItems
         this.favorites = favorites
         this.showStars = showStars
+        notifyDataSetChanged()
+    }
+
+    fun setSizes(iconDp: Int, textSp: Float) {
+        this.iconSizeDp = iconDp
+        this.textSizeSp = textSp
         notifyDataSetChanged()
     }
 
@@ -47,8 +56,16 @@ class AppAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
+        val density = holder.itemView.resources.displayMetrics.density
+        val px = (iconSizeDp * density).toInt()
+        val lp = holder.icon.layoutParams
+        lp.width = px
+        lp.height = px
+        holder.icon.layoutParams = lp
+
         holder.icon.setImageDrawable(item.icon)
         holder.name.text = item.label
+        holder.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
         holder.star.visibility =
             if (showStars && favorites.contains(item.pkg)) View.VISIBLE else View.GONE
         holder.itemView.setOnClickListener { onClick(item) }

@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Niagara Clone</string>
+    <string name="empty_home_hint">Нет закреплённых приложений.\nОткройте все приложения кнопкой справа внизу и удерживайте приложение, чтобы закрепить его здесь.</string>
+    <string name="settings">Настройки</string>
+    <string name="icon_size">Размер иконок</string>
+    <string name="text_size">Размер текста</string>
+    <string name="choose_wallpaper">Выбрать обои</string>
+    <string name="add_widget">Добавить виджет</string>
+    <string name="done">Готово</string>
 </resources>
