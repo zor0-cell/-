@@ -8,10 +8,17 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -24,7 +31,7 @@ import androidx.recyclerview.widget.RecyclerView
  */
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, ALL }
+    private enum class Mode { HOME, ALL, SEARCH }
 
     private companion object {
         const val HOST_ID = 2048
@@ -42,9 +49,16 @@ class MainActivity : Activity() {
     private lateinit var gear: TextView
     private lateinit var settingsPanel: View
     private lateinit var widgetContainer: LinearLayout
+    private lateinit var searchBar: View
+    private lateinit var searchInput: EditText
+    private lateinit var searchMenu: TextView
+    private lateinit var calcRow: TextView
+    private lateinit var clock: TextView
+    private lateinit var dateView: TextView
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var adapter: AppAdapter
     private lateinit var prefs: SharedPreferences
+    private lateinit var gesture: GestureDetector
 
     private lateinit var appWidgetManager: AppWidgetManager
     private lateinit var appWidgetHost: AppWidgetHost
@@ -53,6 +67,7 @@ class MainActivity : Activity() {
     private val favorites = ArrayList<String>()
     private val widgetIds = ArrayList<Int>()
     private var mode = Mode.HOME
+    private var query = ""
 
     private val hideBubble = Runnable { bubble.visibility = View.GONE }
 
@@ -84,6 +99,12 @@ class MainActivity : Activity() {
         gear = findViewById(R.id.gear)
         settingsPanel = findViewById(R.id.settingsPanel)
         widgetContainer = findViewById(R.id.widgetContainer)
+        searchBar = findViewById(R.id.searchBar)
+        searchInput = findViewById(R.id.searchInput)
+        searchMenu = findViewById(R.id.searchMenu)
+        calcRow = findViewById(R.id.calcRow)
+        clock = findViewById(R.id.clock)
+        dateView = findViewById(R.id.date)
 
         layoutManager = LinearLayoutManager(this)
         list.layoutManager = layoutManager
@@ -100,6 +121,7 @@ class MainActivity : Activity() {
         az.onLetter = { letter, y -> jumpTo(letter, y) }
         gear.setOnClickListener { openSettings() }
         setupSettings()
+        setupSearch()
 
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = AppWidgetHost(this, HOST_ID)
@@ -168,19 +190,31 @@ class MainActivity : Activity() {
 
     // ---- rendering -------------------------------------------------------
 
-    private fun currentData(): List<AppInfo> =
-        if (mode == Mode.HOME) favorites.mapNotNull { p -> allApps.firstOrNull { it.pkg == p } }
-        else allApps
+    private fun currentData(): List<AppInfo> = when (mode) {
+        Mode.HOME -> favorites.mapNotNull { p -> allApps.firstOrNull { it.pkg == p } }
+        Mode.ALL -> allApps
+        Mode.SEARCH -> {
+            val q = query.trim().lowercase()
+            if (q.isEmpty()) allApps else allApps.filter { it.label.lowercase().contains(q) }
+        }
+    }
 
     private fun render() {
         val data = currentData()
         val inAll = mode == Mode.ALL
-        adapter.submit(data, favorites.toSet(), showStars = inAll)
+        val inSearch = mode == Mode.SEARCH
+        adapter.submit(data, favorites.toSet(), showStars = inAll || inSearch)
         // The rail starts with ★ (your pinned favourites) and then the alphabet,
         // so you can jump back to the home or into the full list at any letter.
         az.letters = listOf(STAR) + allApps.map { firstLetter(it.label) }.distinct()
+        az.visibility = if (inSearch) View.GONE else View.VISIBLE
+        searchBar.visibility = if (inSearch) View.VISIBLE else View.GONE
+        clock.visibility = if (inSearch) View.GONE else View.VISIBLE
+        dateView.visibility = if (inSearch) View.GONE else View.VISIBLE
+        gear.visibility = if (inSearch) View.GONE else View.VISIBLE
         hint.visibility = if (mode == Mode.HOME && data.isEmpty()) View.VISIBLE else View.GONE
-        widgetContainer.visibility = if (inAll || widgetIds.isEmpty()) View.GONE else View.VISIBLE
+        widgetContainer.visibility =
+            if (inAll || inSearch || widgetIds.isEmpty()) View.GONE else View.VISIBLE
     }
 
     // ---- favourites ------------------------------------------------------
@@ -238,6 +272,7 @@ class MainActivity : Activity() {
     }
 
     private fun launchApp(info: AppInfo) {
+        if (mode == Mode.SEARCH) hideKeyboard()
         try {
             packageManager.getLaunchIntentForPackage(info.pkg)?.let {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -307,6 +342,156 @@ class MainActivity : Activity() {
 
     private fun openSettings() { settingsPanel.visibility = View.VISIBLE }
     private fun closeSettings() { settingsPanel.visibility = View.GONE }
+
+    // ---- search ----------------------------------------------------------
+
+    private fun setupSearch() {
+        // Swipe up on the home opens the app search (as in Niagara).
+        gesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(
+                e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float
+            ): Boolean {
+                if (mode == Mode.HOME && e1 != null &&
+                    e1.y - e2.y > 140 && vy < -900 && kotlin.math.abs(vy) > kotlin.math.abs(vx)
+                ) {
+                    openSearch(); return true
+                }
+                return false
+            }
+        })
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                query = s?.toString() ?: ""
+                updateCalc()
+                if (mode == Mode.SEARCH) render()
+            }
+        })
+        searchMenu.setOnClickListener { showSearchMenu() }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (mode != Mode.SEARCH && settingsPanel.visibility != View.VISIBLE) {
+            try { gesture.onTouchEvent(ev) } catch (_: Exception) {}
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun openSearch() {
+        mode = Mode.SEARCH
+        query = ""
+        searchInput.setText("")
+        updateCalc()
+        render()
+        searchInput.requestFocus()
+        try {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                .showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        } catch (_: Exception) {}
+    }
+
+    private fun closeSearch() {
+        hideKeyboard()
+        searchInput.setText("")
+        query = ""
+        calcRow.visibility = View.GONE
+        mode = Mode.HOME
+        layoutManager.scrollToPosition(0)
+        render()
+    }
+
+    private fun hideKeyboard() {
+        try {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(searchInput.windowToken, 0)
+        } catch (_: Exception) {}
+    }
+
+    private fun showSearchMenu() {
+        val menu = PopupMenu(this, searchMenu)
+        menu.menu.add(0, 1, 0, "Все приложения")
+        menu.menu.add(0, 2, 1, "Настройки лаунчера")
+        menu.menu.add(0, 3, 2, "Очистить")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> { closeSearch(); mode = Mode.ALL; render() }
+                2 -> { closeSearch(); openSettings() }
+                3 -> searchInput.setText("")
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun updateCalc() {
+        val r = evalExpr(query)
+        if (r != null) {
+            val txt = if (r == r.toLong().toDouble()) r.toLong().toString() else r.toString()
+            calcRow.text = "= $txt"
+            calcRow.visibility = View.VISIBLE
+        } else {
+            calcRow.visibility = View.GONE
+        }
+    }
+
+    /** Tiny, safe calculator: + - * / % and parentheses. */
+    private fun evalExpr(input: String): Double? {
+        val s = input.trim()
+            .replace(" ", "").replace(",", ".").replace("×", "*").replace("÷", "/")
+        if (s.length < 3) return null
+        if (!s.any { it.isDigit() }) return null
+        if (!s.all { it.isDigit() || it == '.' || it in "+-*/%()" }) return null
+        if (!s.any { it in "+-*/%" }) return null
+        return try {
+            val p = Expr(s)
+            val v = p.parse()
+            if (!p.done() || !v.isFinite()) null else v
+        } catch (_: Exception) { null }
+    }
+
+    /** Recursive-descent expression parser. */
+    private class Expr(private val s: String) {
+        private var i = 0
+        fun done() = i >= s.length
+        fun parse(): Double { val v = addSub(); return v }
+        private fun addSub(): Double {
+            var v = mulDiv()
+            while (i < s.length && (s[i] == '+' || s[i] == '-')) {
+                val op = s[i]; i++
+                val r = mulDiv()
+                v = if (op == '+') v + r else v - r
+            }
+            return v
+        }
+        private fun mulDiv(): Double {
+            var v = unary()
+            while (i < s.length && (s[i] == '*' || s[i] == '/' || s[i] == '%')) {
+                val op = s[i]; i++
+                val r = unary()
+                v = when (op) { '*' -> v * r; '/' -> v / r; else -> v % r }
+            }
+            return v
+        }
+        private fun unary(): Double {
+            if (i < s.length && s[i] == '-') { i++; return -unary() }
+            if (i < s.length && s[i] == '+') { i++; return unary() }
+            return atom()
+        }
+        private fun atom(): Double {
+            if (i < s.length && s[i] == '(') {
+                i++
+                val v = addSub()
+                if (i < s.length && s[i] == ')') i++
+                return v
+            }
+            val start = i
+            while (i < s.length && (s[i].isDigit() || s[i] == '.')) i++
+            if (i == start) throw IllegalStateException("num")
+            return s.substring(start, i).toDouble()
+        }
+    }
 
     private fun chooseWallpaper() {
         try {
@@ -422,6 +607,10 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (settingsPanel.visibility == View.VISIBLE) {
             closeSettings()
+            return
+        }
+        if (mode == Mode.SEARCH) {
+            closeSearch()
             return
         }
         if (mode == Mode.ALL) {
