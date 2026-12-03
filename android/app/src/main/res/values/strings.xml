@@ -8,4 +8,5 @@
     <string name="choose_wallpaper">Выбрать обои</string>
     <string name="add_widget">Добавить виджет</string>
     <string name="done">Готово</string>
+    <string name="settings_tip">Проведите пальцем по буквам справа, чтобы открыть все приложения. Удерживайте приложение, чтобы закрепить его на главном. Удерживайте виджет, чтобы удалить.</string>
 </resources>

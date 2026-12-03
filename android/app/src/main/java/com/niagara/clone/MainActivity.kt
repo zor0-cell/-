@@ -38,7 +38,8 @@ class MainActivity : Activity() {
     private lateinit var az: AzScroller
     private lateinit var bubble: TextView
     private lateinit var hint: TextView
-    private lateinit var fab: TextView
+    private lateinit var gear: TextView
+    private lateinit var settingsPanel: View
     private lateinit var widgetContainer: LinearLayout
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var adapter: AppAdapter
@@ -79,7 +80,8 @@ class MainActivity : Activity() {
         az = findViewById(R.id.az)
         bubble = findViewById(R.id.bubble)
         hint = findViewById(R.id.hint)
-        fab = findViewById(R.id.fab)
+        gear = findViewById(R.id.gear)
+        settingsPanel = findViewById(R.id.settingsPanel)
         widgetContainer = findViewById(R.id.widgetContainer)
 
         layoutManager = LinearLayoutManager(this)
@@ -95,12 +97,8 @@ class MainActivity : Activity() {
         list.adapter = adapter
 
         az.onLetter = { letter, y -> jumpTo(letter, y) }
-        fab.setOnClickListener { toggleMode() }
-
-        // Long-press on the clock or date opens settings.
-        val openSettings = View.OnLongClickListener { showSettings(); true }
-        findViewById<View>(R.id.clock).setOnLongClickListener(openSettings)
-        findViewById<View>(R.id.date).setOnLongClickListener(openSettings)
+        gear.setOnClickListener { openSettings() }
+        setupSettings()
 
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = AppWidgetHost(this, HOST_ID)
@@ -182,13 +180,6 @@ class MainActivity : Activity() {
         az.letters = allApps.map { firstLetter(it.label) }.distinct()
         hint.visibility = if (mode == Mode.HOME && data.isEmpty()) View.VISIBLE else View.GONE
         widgetContainer.visibility = if (inAll || widgetIds.isEmpty()) View.GONE else View.VISIBLE
-        fab.text = if (inAll) "⌂" else "☰"   // ⌂ / ☰
-    }
-
-    private fun toggleMode() {
-        mode = if (mode == Mode.HOME) Mode.ALL else Mode.HOME
-        layoutManager.scrollToPosition(0)
-        render()
     }
 
     // ---- favourites ------------------------------------------------------
@@ -243,14 +234,11 @@ class MainActivity : Activity() {
 
     // ---- settings --------------------------------------------------------
 
-    private fun showSettings() {
-        val v = layoutInflater.inflate(R.layout.dialog_settings, null)
-        val seekIcon = v.findViewById<SeekBar>(R.id.seekIcon)
-        val seekText = v.findViewById<SeekBar>(R.id.seekText)
-        val curIcon = prefs.getInt("iconSize", DEF_ICON)
-        val curText = prefs.getInt("textSize", DEF_TEXT)
-        seekIcon.progress = (curIcon - 32).coerceIn(0, 32)      // 32..64 dp
-        seekText.progress = (curText - 13).coerceIn(0, 7)       // 13..20 sp
+    private fun setupSettings() {
+        val seekIcon = findViewById<SeekBar>(R.id.seekIcon)
+        val seekText = findViewById<SeekBar>(R.id.seekText)
+        seekIcon.progress = (prefs.getInt("iconSize", DEF_ICON) - 32).coerceIn(0, 32)
+        seekText.progress = (prefs.getInt("textSize", DEF_TEXT) - 13).coerceIn(0, 7)
 
         seekIcon.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar, p: Int, u: Boolean) {
@@ -271,20 +259,13 @@ class MainActivity : Activity() {
             override fun onStopTrackingTouch(sb: SeekBar) {}
         })
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.settings)
-            .setView(v)
-            .setPositiveButton(R.string.done, null)
-            .create()
-
-        v.findViewById<Button>(R.id.btnWall).setOnClickListener {
-            dialog.dismiss(); chooseWallpaper()
-        }
-        v.findViewById<Button>(R.id.btnWidget).setOnClickListener {
-            dialog.dismiss(); pickWidget()
-        }
-        dialog.show()
+        findViewById<View>(R.id.settingsClose).setOnClickListener { closeSettings() }
+        findViewById<Button>(R.id.btnWall).setOnClickListener { chooseWallpaper() }
+        findViewById<Button>(R.id.btnWidget).setOnClickListener { closeSettings(); pickWidget() }
     }
+
+    private fun openSettings() { settingsPanel.visibility = View.VISIBLE }
+    private fun closeSettings() { settingsPanel.visibility = View.GONE }
 
     private fun chooseWallpaper() {
         try {
@@ -398,6 +379,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (settingsPanel.visibility == View.VISIBLE) {
+            closeSettings()
+            return
+        }
         if (mode == Mode.ALL) {
             mode = Mode.HOME
             layoutManager.scrollToPosition(0)
